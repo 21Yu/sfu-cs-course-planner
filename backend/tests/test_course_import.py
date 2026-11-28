@@ -15,6 +15,8 @@ from app.services.course_import import (
     parse_credits,
     prerequisite_groups,
 )
+from datetime import datetime, timezone
+from time import sleep #ZZZZzzzzzz
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -126,6 +128,14 @@ def test_reimport_updates_existing_course(db):
     assert get_course(db, "CMPT 125").title == "New"
     assert stats.updated == 1
 
+def test_reimport_unchanged_course(db):
+    import_courses(db, [course("CMPT 125", title="Old")])
+    stats = import_courses(db, [course("CMPT 125", title="Old")])
+
+    assert stats.created == 0
+    assert stats.updated == 0
+    assert stats.unchanged == 1
+
 
 def test_duplicate_course_in_one_batch_is_stored_once(db):
     tree = Node(type="and", children=[leaf("CMPT 125")])
@@ -186,3 +196,31 @@ def test_imports_fixture_outline(db):
     assert row.credits == 3
     assert row.title == "Data Structures and Programming"
     assert row.prerequisites_text == "CMPT 125 and MACM 101."
+
+def test_sync_change(db):
+    import_courses(db, [course("CMPT 225")])
+    row = get_course(db, "CMPT 225")
+    timestamp_og = row.last_synced_at
+
+    sleep (0.01)
+
+    import_courses(db, [course("CMPT 225")])
+    db.refresh(row)
+    assert row.last_synced_at > timestamp_og
+
+def test_failed_import_rolls_back_changes(db, monkeypatch):
+    import_courses(db, [course("CMPT 125", title="Old")])
+
+    def failprereq(tree):
+        raise RuntimeError("simulate import failure")
+
+    monkeypatch.setattr("app.services.course_import.prerequisite_groups", failprereq)
+
+    with pytest.raises(RuntimeError, match = "simulate import failure"):
+        import_courses(db,[
+            course("CMPT 125", title = "New"), course("CMPT 420")
+        ])
+
+    assert count(db, CourseRow) == 1
+    assert get_course(db, "CMPT 125").title == "Old"
+    assert get_course(db, "CMPT 420") is None

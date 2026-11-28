@@ -206,13 +206,24 @@ finishes it prints how many courses it created and updated, and how many
 prerequisite rows it saved:
 
 ```
-ImportStats(created=135, updated=0, prerequisites=101)
+ImportStats(created=135, updated=0, unchanged=0, prerequisites=101)
 ```
 
 The import is safe to run again. It updates existing courses instead of adding
-duplicates and rebuilds each course's prerequisites, so a second run on unchanged
-data prints `created=0` and leaves the row counts the same. If anything fails,
-the whole import is rolled back.
+duplicates and rebuilds each course's prerequisites. Courses whose data has not
+changed are counted as unchanged.
+
+Each successfully synchronized course has its `last_synced_at` timestamp updated, 
+even if its information has not changed. The timestamp records when the course was last 
+synchronized with the SFU Courses API.
+
+If an SFU API request fails or times out, the refresh stops before importing 
+any courses, preserving the existing database data. If a database error occurs 
+during the import, the entire transaction is rolled back, so partial changes are 
+not saved.
+
+When an import succeeds, it prints the number of courses created, updated, and 
+unchanged, along with the number of prerequisite rows saved.
 
 A prerequisite is only linked if the required course is already in the database.
 To link prerequisites from other departments (for example `MACM 101` for
