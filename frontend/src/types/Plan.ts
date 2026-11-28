@@ -12,5 +12,6 @@ export interface PlanCourse {
 export interface Plan {
     id: number
     name: string
+    version: number
     planCourses: PlanCourse[]
 }

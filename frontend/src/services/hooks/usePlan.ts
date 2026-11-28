@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useAuth } from '#contexts/AuthContext'
+import { ApiError } from '#services/apiClient'
 import { getErrorMessage } from '#services/errors'
 import { addPlanCourse, loadPlanOrGuest, movePlanCourse, removePlanCourse } from '#services/plans'
 import type { Course } from '#types/Course'
-import type { PlanCourse, Season } from '#types/Plan'
+import type { Plan, PlanCourse, Season } from '#types/Plan'
 import { useRequest } from './useRequest'
 
 // "year-2-fall" <-> { year: 2, season: "fall" }, the key format the planner already uses
@@ -16,7 +17,7 @@ const toTermKey = (pc: PlanCourse) => `year-${pc.year}-${pc.season}`
 export function usePlan() {
   const { currentUser } = useAuth()
   // The key changes on login/logout, so the plan reloads automatically
-  const { data: plan, error: loadError, setData } = useRequest(
+  const { data: plan, error: loadError, setData, retry } = useRequest(
     `plan-${currentUser?.email ?? 'guest'}`,
     loadPlanOrGuest,
   )
@@ -31,45 +32,55 @@ export function usePlan() {
   for (const pc of planCourses) (plannedCourses[toTermKey(pc)] ??= []).push(pc.course)
 
   const findPlanCourse = (courseId: number) => planCourses.find((pc) => pc.course.id === courseId)
-  const setPlanCourses = (update: (cs: PlanCourse[]) => PlanCourse[]) =>
-    isGuest ? setGuestCourses(update) : setData((p) => p && { ...p, planCourses: update(p.planCourses) })
+  const setPlanCourses = (update: (cs: PlanCourse[]) => PlanCourse[], version?: number) =>
+    isGuest
+      ? setGuestCourses(update)
+      : setData((p) => p && {
+          ...p,
+          ...(version === undefined ? {} : { version }),
+          planCourses: update(p.planCourses),
+        })
 
-  // planId is null for guests: the change stays local and nothing is sent to the server
-  const run = async (action: (planId: number | null) => Promise<void>) => {
+  const run = async (action: (currentPlan: Plan | null) => Promise<void>) => {
     if (plan === undefined) return // still loading
     try {
-      await action(plan?.id ?? null)
+      await action(plan)
       setSaveError(undefined)
     } catch (err) {
       setSaveError(getErrorMessage(err))
+      if (err instanceof ApiError && err.status === 409) retry()
     }
   }
 
   const addCourse = (course: Course, termKey: string) =>
-    run(async (planId) => {
+    run(async (currentPlan) => {
       if (findPlanCourse(course.id)) return
       const { year, season } = parseTermKey(termKey)
-      const created = planId === null
-        ? { id: -Date.now(), course, year, season }
-        : await addPlanCourse(planId, course.id, year, season)
-      setPlanCourses((cs) => [...cs, created])
+      const result = currentPlan === null
+        ? { planCourse: { id: -Date.now(), course, year, season }, version: undefined }
+        : await addPlanCourse(currentPlan.id, course.id, year, season, currentPlan.version)
+      setPlanCourses((cs) => [...cs, result.planCourse], result.version)
     })
 
   const removeCourse = (_termKey: string, courseId: number) =>
-    run(async (planId) => {
+    run(async (currentPlan) => {
       const pc = findPlanCourse(courseId)
       if (!pc) return
-      if (planId !== null) await removePlanCourse(planId, pc.id)
-      setPlanCourses((cs) => cs.filter((c) => c.id !== pc.id))
+      const result = currentPlan === null
+        ? undefined
+        : await removePlanCourse(currentPlan.id, pc.id, currentPlan.version)
+      setPlanCourses((cs) => cs.filter((c) => c.id !== pc.id), result?.version)
     })
 
   const moveCourse = (_fromTerm: string, toTerm: string, courseId: number) =>
-    run(async (planId) => {
+    run(async (currentPlan) => {
       const pc = findPlanCourse(courseId)
       if (!pc) return
       const { year, season } = parseTermKey(toTerm)
-      const moved = planId === null ? { ...pc, year, season } : await movePlanCourse(planId, pc.id, year, season)
-      setPlanCourses((cs) => cs.map((c) => (c.id === pc.id ? moved : c)))
+      const result = currentPlan === null
+        ? { planCourse: { ...pc, year, season }, version: undefined }
+        : await movePlanCourse(currentPlan.id, pc.id, year, season, currentPlan.version)
+      setPlanCourses((cs) => cs.map((c) => (c.id === pc.id ? result.planCourse : c)), result.version)
     })
 
   const status = isGuest ? 'Guest · sign in to save' : loadError ?? saveError ?? (plan ? 'Saved' : 'Loading…')

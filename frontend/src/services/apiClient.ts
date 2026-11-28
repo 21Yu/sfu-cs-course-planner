@@ -6,7 +6,12 @@ export class ApiError extends Error {
     }
 }
 
-export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+export interface ApiResponse<T> {
+    data: T
+    etag: string | null
+}
+
+export async function apiRequestWithEtag<T>(path: string, init: RequestInit = {}): Promise<ApiResponse<T>> {
     let response: Response
     try {
         response = await fetch(`/api${path}`, {
@@ -25,5 +30,13 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
         throw new ApiError(message, response.status)
     }
 
-    return response.status === 204 ? (undefined as T) : response.json()
+    return {
+        data: response.status === 204 ? (undefined as T) : await response.json(),
+        etag: response.headers.get('ETag'),
+    }
+}
+
+export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const response = await apiRequestWithEtag<T>(path, init)
+    return response.data
 }
