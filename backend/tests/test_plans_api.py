@@ -241,6 +241,61 @@ def test_add_course_to_plan(alice, session_factory):
     assert (body["year"], body["season"]) == (1, "fall")
 
 
+def test_course_mutations_bump_plan_version_and_return_etags(alice, session_factory):
+    plan = create_plan(alice)
+    course_id = create_course(session_factory)
+    detail_url = f"/api/plans/{plan['id']}"
+    initial = alice.get(detail_url)
+    assert initial.headers["etag"] == '"1"'
+
+    added = alice.post(
+        f"{detail_url}/courses",
+        json={"courseId": course_id, "year": 1, "season": "fall"},
+        headers={"If-Match": initial.headers["etag"]},
+    )
+    assert added.status_code == 201
+    assert added.headers["etag"] == '"2"'
+
+    moved = alice.patch(
+        f"{detail_url}/courses/{added.json()['id']}",
+        json={"year": 2, "season": "summer"},
+        headers={"If-Match": added.headers["etag"]},
+    )
+    assert moved.status_code == 200
+    assert moved.headers["etag"] == '"3"'
+
+    removed = alice.delete(
+        f"{detail_url}/courses/{added.json()['id']}",
+        headers={"If-Match": moved.headers["etag"]},
+    )
+    assert removed.status_code == 204
+    assert removed.headers["etag"] == '"4"'
+    assert alice.get(detail_url).json()["version"] == 4
+
+
+def test_course_mutation_rejects_stale_if_match(alice, session_factory):
+    plan = create_plan(alice)
+    course_id = create_course(session_factory)
+    plan_url = f"/api/plans/{plan['id']}"
+    added = alice.post(
+        f"{plan_url}/courses",
+        json={"courseId": course_id, "year": 1, "season": "fall"},
+        headers={"If-Match": '"1"'},
+    )
+
+    stale_move = alice.patch(
+        f"{plan_url}/courses/{added.json()['id']}",
+        json={"year": 2, "season": "spring"},
+        headers={"If-Match": '"1"'},
+    )
+
+    assert stale_move.status_code == 409
+    assert stale_move.json()["detail"] == "Plan was changed elsewhere. Reload it and try again"
+    detail = alice.get(plan_url).json()
+    assert detail["version"] == 2
+    assert (detail["planCourses"][0]["year"], detail["planCourses"][0]["season"]) == (1, "fall")
+
+
 def test_cannot_add_duplicate_course_to_plan(alice, session_factory):
     plan = create_plan(alice)
     course_id = create_course(session_factory)

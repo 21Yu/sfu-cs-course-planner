@@ -253,6 +253,13 @@ Errors: `401`; `422` if `name` is missing, empty, or too long.
 Returns one plan with all its courses. Errors: `401`; `404` if the plan doesn't
 exist or belongs to another user.
 
+The response includes an `ETag` header containing the plan version, for example
+`"3"`. Send that value as `If-Match` when adding, moving or removing a course.
+Successful course mutations return an `ETag` with the new plan version. A stale
+version returns `409` without changing the plan. Omitting `If-Match` remains
+supported for older clients, but only compares against the version read when the
+request starts; clients should send it to detect edits made since they loaded the plan.
+
 Response `200`, a `PlanDetailResponse` (`PlanResponse` plus `planCourses`):
 
 ```json
@@ -323,8 +330,9 @@ Response `201`, a `PlanCourseRead`:
 ```
 
 Errors: `404` if the plan or course doesn't exist; `409` if the course is already
-in the plan; `422` if a field is missing, the wrong type, `year` is below `1`, or
-`season` isn't one of the three values.
+in the plan or `If-Match` doesn't match the current plan version; `422` if a field
+is missing, the wrong type, `year` is below `1`, or `season` isn't one of the three
+values. The response includes the incremented version in its `ETag` header.
 
 #### `PATCH /api/plans/{plan_id}/courses/{plan_course_id}`
 
@@ -336,11 +344,13 @@ Request, a `PlanCourseUpdate`:
 { "year": 1, "season": "spring" }
 ```
 
-Response `200`, a `PlanCourseRead`. Errors: `404`, `422`.
+Response `200`, a `PlanCourseRead` with the incremented plan version in its `ETag`
+header. Errors: `404`; `409` if `If-Match` is stale; `422` for an invalid body.
 
 #### `DELETE /api/plans/{plan_id}/courses/{plan_course_id}`
 
-Removes a course from a plan. Response `204` with no body. Errors: `404`.
+Removes a course from a plan. Response `204` with no body and the incremented plan
+version in its `ETag` header. Errors: `404`; `409` if `If-Match` is stale.
 
 ---
 

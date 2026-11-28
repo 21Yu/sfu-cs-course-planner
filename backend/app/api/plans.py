@@ -1,6 +1,6 @@
 """Plan endpoints. Every route only sees the signed-in user's own plans."""
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
@@ -18,6 +18,32 @@ router = APIRouter(
     tags=["plans"],
     responses={401: {"model": ErrorResponse}},
 )
+
+
+def _advance_plan_version(
+    db: Session,
+    plan: Plan,
+    if_match: str | None,
+) -> int:
+    expected_version = plan.version
+    if if_match is not None:
+        try:
+            expected_version = int(if_match.strip('"'))
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid If-Match header")
+
+    result = db.execute(
+        update(Plan)
+        .where(Plan.id == plan.id, Plan.version == expected_version)
+        .values(version=Plan.version + 1)
+        .execution_options(synchronize_session=False)
+    )
+    if result.rowcount == 0:
+        db.rollback()
+        raise HTTPException(
+            status_code=409, detail="Plan was changed elsewhere. Reload it and try again"
+        )
+    return expected_version + 1
 
 
 @router.get("", response_model=list[PlanResponse], summary="List my plans")
@@ -47,6 +73,8 @@ def create_plan(
 )
 def add_course(
     payload: PlanCourseCreate,
+    response: Response,
+    if_match: str | None = Header(default=None, alias="If-Match"),
     plan: Plan = Depends(get_owned_plan),
     db: Session = Depends(get_db),
 ) -> PlanCourse:
@@ -65,6 +93,8 @@ def add_course(
             status_code=409,
             detail="Course is already in the plan",
         )
+
+    new_version = _advance_plan_version(db, plan, if_match)
 
     plan_course = PlanCourse(
         plan_id=plan.id,
@@ -86,6 +116,7 @@ def add_course(
         )
 
     db.refresh(plan_course)
+    response.headers["ETag"] = f'"{new_version}"'
     return plan_course
 
 
@@ -95,7 +126,8 @@ def add_course(
     responses={404: {"model": ErrorResponse}},
     summary="Get one of my plans",
 )
-def get_plan(plan: Plan = Depends(get_owned_plan)) -> Plan:
+def get_plan(response: Response, plan: Plan = Depends(get_owned_plan)) -> Plan:
+    response.headers["ETag"] = f'"{plan.version}"'
     return plan
 
 
@@ -107,6 +139,8 @@ def get_plan(plan: Plan = Depends(get_owned_plan)) -> Plan:
 def update_plan_course(
     plan_course_id: int,
     payload: PlanCourseUpdate,
+    response: Response,
+    if_match: str | None = Header(default=None, alias="If-Match"),
     plan: Plan = Depends(get_owned_plan),
     db: Session = Depends(get_db),
 ) -> PlanCourse:
@@ -119,10 +153,12 @@ def update_plan_course(
     if plan_course is None:
         raise HTTPException(status_code=404, detail="Plan course not found")
 
+    new_version = _advance_plan_version(db, plan, if_match)
     plan_course.year = payload.year
     plan_course.season = payload.season
     db.commit()
     db.refresh(plan_course)
+    response.headers["ETag"] = f'"{new_version}"'
     return plan_course
 
 
@@ -178,6 +214,7 @@ def delete_plan(plan: Plan = Depends(get_owned_plan), db: Session = Depends(get_
 )
 def delete_plan_course(
     plan_course_id: int,
+    if_match: str | None = Header(default=None, alias="If-Match"),
     plan: Plan = Depends(get_owned_plan),
     db: Session = Depends(get_db),
 ) -> Response:
@@ -190,9 +227,10 @@ def delete_plan_course(
     if plan_course is None:
         raise HTTPException(status_code=404, detail="Plan course not found")
 
+    new_version = _advance_plan_version(db, plan, if_match)
     db.delete(plan_course)
     db.commit()
-    return Response(status_code=204)
+    return Response(status_code=204, headers={"ETag": f'"{new_version}"'})
 
 
 
