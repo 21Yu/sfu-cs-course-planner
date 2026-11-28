@@ -24,6 +24,7 @@ describe('usePlan version conflicts', () => {
     let detailReads = 0
     const mutationVersions: string[] = []
     let mutationCount = 0
+    let resolveFirstMutation: ((response: Response) => void) | undefined
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       const method = init?.method ?? 'GET'
@@ -52,10 +53,9 @@ describe('usePlan version conflicts', () => {
         mutationCount += 1
         mutationVersions.push(new Headers(init?.headers).get('If-Match') ?? '')
         if (mutationCount === 1) {
-          return makeResponse(
-            { detail: 'Plan was changed elsewhere. Reload it and try again' },
-            409,
-          )
+          return new Promise<Response>((resolve) => {
+            resolveFirstMutation = resolve
+          })
         }
         return makeResponse(
           { id: 22, course, year: 3, season: 'summer' },
@@ -83,8 +83,17 @@ describe('usePlan version conflicts', () => {
     const { result } = renderHook(() => usePlan(), { wrapper })
 
     await waitFor(() => expect(result.current.status).toBe('Saved'))
+    let firstMove: Promise<void> | undefined
+    act(() => {
+      firstMove = result.current.moveCourse('year-1-fall', 'year-3-summer', course.id)
+    })
+    await waitFor(() => expect(result.current.status).toBe('Saving…'))
+    expect(resolveFirstMutation).toBeDefined()
     await act(async () => {
-      await result.current.moveCourse('year-1-fall', 'year-3-summer', course.id)
+      resolveFirstMutation?.(
+        makeResponse({ detail: 'Plan was changed elsewhere. Reload it and try again' }, 409),
+      )
+      await firstMove
     })
 
     await waitFor(() => {

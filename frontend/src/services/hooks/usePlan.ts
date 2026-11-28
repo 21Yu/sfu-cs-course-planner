@@ -23,6 +23,7 @@ export function usePlan() {
   )
   const [guestCourses, setGuestCourses] = useState<PlanCourse[]>([])
   const [saveError, setSaveError] = useState<string>()
+  const [pendingSaves, setPendingSaves] = useState(0)
 
   const isGuest = plan === null
   const planCourses = isGuest ? guestCourses : plan?.planCourses ?? []
@@ -43,12 +44,15 @@ export function usePlan() {
 
   const run = async (action: (currentPlan: Plan | null) => Promise<void>) => {
     if (plan === undefined) return // still loading
+    setSaveError(undefined)
+    if (plan !== null) setPendingSaves((count) => count + 1)
     try {
       await action(plan)
-      setSaveError(undefined)
     } catch (err) {
       setSaveError(getErrorMessage(err))
       if (err instanceof ApiError && err.status === 409) retry()
+    } finally {
+      if (plan !== null) setPendingSaves((count) => Math.max(0, count - 1))
     }
   }
 
@@ -83,7 +87,9 @@ export function usePlan() {
       setPlanCourses((cs) => cs.map((c) => (c.id === pc.id ? result.planCourse : c)), result.version)
     })
 
-  const status = isGuest ? 'Guest · sign in to save' : loadError ?? saveError ?? (plan ? 'Saved' : 'Loading…')
+  const status = isGuest
+    ? 'Guest · sign in to save'
+    : loadError ?? saveError ?? (plan === undefined ? 'Loading…' : pendingSaves > 0 ? 'Saving…' : 'Saved')
 
   return { plannedCourses, isCoursePlanned: (id: number) => !!findPlanCourse(id), addCourse, removeCourse, moveCourse, status }
 }
