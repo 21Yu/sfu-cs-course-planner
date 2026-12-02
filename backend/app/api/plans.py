@@ -11,6 +11,8 @@ from app.models import Plan, User, PlanCourse, Course
 from app.schemas.plan_courses import PlanCourseCreate, PlanCourseRead, PlanCourseUpdate
 from app.schemas.course_responses import ErrorResponse
 from app.schemas.plan import PlanCreate, PlanDetailResponse, PlanResponse, PlanUpdate
+from app.schemas.degree_progress import PlanProgressResponse
+from app.services.degree_progress import get_plan_progress, normalize_program_code
 
 
 router = APIRouter(
@@ -169,6 +171,45 @@ def delete_plan(plan: Plan = Depends(get_owned_plan), db: Session = Depends(get_
     db.delete(plan)
     db.commit()
     return Response(status_code=204)
+
+
+@router.get(
+    "/{plan_id}/progress",
+    response_model=PlanProgressResponse,
+    responses={404: {"model": ErrorResponse}},
+    summary="Degree requirement progress for a plan",
+)
+def get_progress(
+    program: str = "CMPT_MAJOR",
+    plan: Plan = Depends(get_owned_plan),
+    db: Session = Depends(get_db),
+) -> PlanProgressResponse:
+    # Completed courses aren't tracked yet, so every course in the plan counts as planned.
+    progress = get_plan_progress(db, plan, program, completed_ids=())
+    if progress is None:
+        raise HTTPException(status_code=404, detail="Program not found")
+    return PlanProgressResponse(
+        plan_id=plan.id,
+        program_code=normalize_program_code(program),
+        requirements=[
+            {
+                "requirement_id": p.requirement.id,
+                "name": p.requirement.name,
+                "status": p.status,
+                "min_courses": p.requirement.min_courses,
+                "min_credits": p.requirement.min_credits,
+                "completed_count": p.completed_count,
+                "planned_count": p.planned_count,
+                "courses_remaining": p.courses_remaining,
+                "completed_credits": p.completed_credits,
+                "planned_credits": p.planned_credits,
+                "credits_remaining": p.credits_remaining,
+                "uses_permission_course": p.uses_permission_course,
+                "counted_courses": p.counted_courses,
+            }
+            for p in progress
+        ],
+    )
 
 
 @router.delete(

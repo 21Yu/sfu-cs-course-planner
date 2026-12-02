@@ -1,4 +1,6 @@
-from pydantic import BaseModel, ConfigDict
+from typing import Optional
+
+from pydantic import BaseModel, ConfigDict, field_validator
 
 from app.schemas.course_responses import CourseSummary
 
@@ -10,3 +12,11 @@ class ProgramRequirementCourseRead(BaseModel):
                               populate_by_name=True)
 
     course: CourseSummary
+    group_label: Optional[str] = None
+    needs_permission: bool = False
+
+    @field_validator("needs_permission", mode="before")
+    @classmethod
+    def _unset_means_false(cls, value):
+        # A row that hasn't been flushed yet has None until the default applies.
+        return bool(value)
