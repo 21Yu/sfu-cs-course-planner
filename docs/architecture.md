@@ -89,7 +89,7 @@ The tables are defined as SQLAlchemy models in `backend/app/models/`:
 | `plans`                       | `Plan`                     | A user's course plan, with an optional `start_term_code`                                             |
 | `plan_courses`                | `PlanCourse`               | One course placed in one `year` and `season` slot of a plan. A course can appear in a plan only once |
 | `program_requirements`        | `ProgramRequirement`       | One requirement of a program, e.g. "2 calculus courses"                                              |
-| `program_requirement_courses` | `ProgramRequirementCourse` | Links a requirement to the courses that satisfy it                                                   |
+| `program_requirement_courses` | `ProgramRequirementCourse` | Links a requirement to the courses that satisfy it, with a `group_label` and `needs_permission`      |
 
 A course's prerequisite rows mean "one course from each group". Rows in the same
 `group_number` are alternatives, and every group must be satisfied. Groups are
@@ -119,6 +119,41 @@ Known gaps:
   an `and`, an unsupported part is left out, so the stored requirement can be
   looser than the real one. Inside an `or` group, an alternative that isn't in the
   database is left out, so the stored requirement can be stricter.
+
+## Degree requirements
+
+Each section of a program's graduation planner is one `program_requirements` row
+(`program_code` is e.g. `CMPT_MAJOR`). It lists its courses in
+`program_requirement_courses`, and is satisfied by `min_courses` of them and/or
+`min_credits` credits.
+
+- `group_label`: courses in the same requirement with the same label are
+  alternatives, so only one counts (MATH 150/151). `NULL` means the course is its
+  own group. The Breadth requirement uses the Table I column name as the label, so
+  4 courses must come from 4 different columns.
+- `needs_permission`: a substitute the School has to approve, like MATH 154 for
+  MATH 150.
+
+Requirements are loaded from `backend/app/data/cmpt_major.json`, not hard-coded:
+
+```
+python -m app.import_courses --dept CMPT MACM MATH STAT
+python -m app.load_requirements [--file path.json] [--strict]
+```
+
+Import the courses first. The loader expands the JSON's Table I and III rules
+(columns, `min_level`, permission courses) into course rows, replaces the
+program's old rows so it can be run again, and lists any course codes that aren't
+in the database. `app/services/degree_progress.py` compares a plan's courses with
+these rows and returns `met`, `planned` or `missing` for each requirement.
+
+Known gaps:
+
+- Completed courses aren't tracked yet, so every plan course counts as planned.
+- A course that satisfies several requirements (e.g. a 400-level Table I course for
+  Breadth, Depth and BSc) counts toward each of them. The graduation planner may
+  not allow that.
+- The JSON's `totals` (120 units, 45 upper division) aren't loaded or checked.
 
 ## Authentication
 
