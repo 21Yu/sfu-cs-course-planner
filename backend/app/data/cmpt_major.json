@@ -1,0 +1,191 @@
+{
+  "program_code": "CMPT_MAJOR",
+  "source": "Computing Science Major: Fall 2024 Graduation Planner",
+  "totals": {
+    "total_units": 120,
+    "upper_division_units": 45,
+    "upper_division_cs_units": 39,
+    "upper_division_cs_depts": [
+      "CMPT",
+      "MACM",
+      "MATH"
+    ]
+  },
+  "tables": {
+    "I": {
+      "Artificial Intelligence": [
+        "CMPT 310",
+        "CMPT 340",
+        "CMPT 410",
+        "CMPT 411",
+        "CMPT 413",
+        "CMPT 417",
+        "CMPT 419",
+        "CMPT 420"
+      ],
+      "Visual and Interactive Computing": [
+        "CMPT 361",
+        "CMPT 363",
+        "CMPT 365",
+        "CMPT 412",
+        "CMPT 461",
+        "CMPT 464",
+        "CMPT 466",
+        "CMPT 467",
+        "CMPT 469"
+      ],
+      "Computing Systems": [
+        "CMPT 303",
+        "CMPT 305",
+        "CMPT 371",
+        "CMPT 379",
+        "CMPT 403",
+        "CMPT 431",
+        "CMPT 433",
+        "CMPT 450",
+        "CMPT 471",
+        "CMPT 479",
+        "CMPT 499"
+      ],
+      "Information Systems": [
+        "CMPT 353",
+        "CMPT 354",
+        "CMPT 362",
+        "CMPT 372",
+        "CMPT 441",
+        "CMPT 454",
+        "CMPT 456",
+        "CMPT 459",
+        "CMPT 474"
+      ],
+      "Programming Languages and Software": [
+        "CMPT 373",
+        "CMPT 383",
+        "CMPT 384",
+        "CMPT 473",
+        "CMPT 475",
+        "CMPT 477",
+        "CMPT 489"
+      ],
+      "Theoretical Computing Science": [
+        "CMPT 307",
+        "CMPT 308",
+        "CMPT 404",
+        "CMPT 405",
+        "CMPT 406",
+        "CMPT 407",
+        "CMPT 409",
+        "CMPT 476",
+        "MACM 300"
+      ]
+    },
+    "III": [
+      "MACM 401",
+      "MACM 442",
+      "MATH 308",
+      "MATH 340",
+      "MATH 343",
+      "MACM 316"
+    ],
+    "permission_I_or_III": [
+      "CMPT 318",
+      "CMPT 415",
+      "CMPT 416",
+      "CMPT 496",
+      "CMPT 497",
+      "CMPT 498"
+    ]
+  },
+  "requirements": [
+    {
+      "name": "Lower Division",
+      "min_courses": 13,
+      "courses": [
+        "CMPT 105W",
+        "CMPT 120",
+        "CMPT 125",
+        "CMPT 201",
+        "CMPT 210",
+        "CMPT 225",
+        "CMPT 276",
+        "CMPT 295",
+        "MACM 101",
+        [
+          "MATH 150",
+          "MATH 151",
+          {
+            "code": "MATH 154",
+            "permission": true
+          },
+          {
+            "code": "MATH 157",
+            "permission": true
+          }
+        ],
+        [
+          "MATH 152",
+          {
+            "code": "MATH 155",
+            "permission": true
+          },
+          {
+            "code": "MATH 158",
+            "permission": true
+          }
+        ],
+        [
+          "MATH 232",
+          "MATH 240"
+        ],
+        "STAT 271"
+      ]
+    },
+    {
+      "name": "Writing",
+      "min_courses": 1,
+      "courses": [
+        "CMPT 376W"
+      ]
+    },
+    {
+      "name": "BSc",
+      "min_courses": 1,
+      "courses": [
+        "MACM 316"
+      ]
+    },
+    {
+      "name": "Breadth",
+      "min_courses": 1,
+      "courses": [
+        "CMPT 307"
+      ]
+    },
+    {
+      "name": "Breadth",
+      "min_courses": 4,
+      "from_table_I_columns": [
+        "Artificial Intelligence",
+        "Visual and Interactive Computing",
+        "Computing Systems",
+        "Information Systems",
+        "Programming Languages and Software"
+      ],
+      "group_by_column": true
+    },
+    {
+      "name": "Depth",
+      "min_courses": 4,
+      "from_table_I_columns": "all",
+      "min_level": 400,
+      "include_permission_courses": true
+    },
+    {
+      "name": "BSc",
+      "min_courses": 2,
+      "from_table_I_columns": "all",
+      "include_table_III": true,
+      "include_permission_courses": true
+    }
+  ]
+}

@@ -53,6 +53,7 @@ schema name is listed with every endpoint.
 | POST | `/api/plans/{plan_id}/courses` | `PlanCourseCreate` | `201` `PlanCourseRead` |
 | PATCH | `/api/plans/{plan_id}/courses/{plan_course_id}` | `PlanCourseUpdate` | `200` `PlanCourseRead` |
 | DELETE | `/api/plans/{plan_id}/courses/{plan_course_id}` | none | `204` no body |
+| GET | `/api/plans/{plan_id}/progress?program=CMPT_MAJOR` | none | `200` `PlanProgressResponse` |
 | GET | `/api/programs/{program_code}/requirements` | none | `200` list of `ProgramRequirementResponse` |
 
 ---
@@ -358,8 +359,8 @@ version in its `ETag` header. Errors: `404`; `409` if `If-Match` is stale.
 
 #### `GET /api/programs/{program_code}/requirements`
 
-Lists the requirements for a program, e.g. `CMPT-MAJOR`. Errors: `404` if the
-program doesn't exist.
+Lists the requirements for a program, e.g. `CMPT_MAJOR` (`cmpt-major` is accepted
+too). Errors: `404` if the program doesn't exist.
 
 Response `200`, a list of `ProgramRequirementResponse`:
 
@@ -367,20 +368,82 @@ Response `200`, a list of `ProgramRequirementResponse`:
 [
   {
     "id": 1,
-    "programCode": "CMPT-MAJOR",
+    "programCode": "CMPT_MAJOR",
     "name": "Calculus",
     "minCredits": null,
     "minCourses": 2,
     "courses": [
-      { "course": { "id": 20, "courseCode": "MATH 150", "title": "Calculus I with Review", "credits": 4 } },
-      { "course": { "id": 21, "courseCode": "MATH 152", "title": "Calculus II", "credits": 3 } }
+      {
+        "course": { "id": 20, "courseCode": "MATH 150", "title": "Calculus I with Review", "credits": 4 },
+        "groupLabel": "MATH 150/MATH 151/MATH 154/MATH 157",
+        "needsPermission": false
+      },
+      {
+        "course": { "id": 22, "courseCode": "MATH 154", "title": "Calculus I for the Biological Sciences", "credits": 3 },
+        "groupLabel": "MATH 150/MATH 151/MATH 154/MATH 157",
+        "needsPermission": true
+      }
     ]
   }
 ]
 ```
 
 A requirement is met when the student has at least `minCourses` of the listed
-courses and/or at least `minCredits` credits from them, whichever are set.
+courses and/or at least `minCredits` credits from them, whichever are set (if
+neither is set, one course is enough). Courses in the same requirement with the
+same `groupLabel` are alternatives, so only one of them counts. A course with a
+`null` `groupLabel` is its own group. `needsPermission` marks a substitute the
+School has to approve, like `MATH 154` for `MATH 150`.
+
+#### `GET /api/plans/{plan_id}/progress`
+
+Compares a plan's courses with a program's requirements. The `program` query
+parameter defaults to `CMPT_MAJOR`. Errors: `401`, `404` if the plan isn't yours
+or the program doesn't exist.
+
+Each requirement has a `status`:
+
+| Status | Meaning |
+|---|---|
+| `met` | Completed courses alone satisfy it |
+| `planned` | It is satisfied once the plan's courses are added |
+| `missing` | It is not satisfied even with the plan's courses |
+
+Completed courses aren't tracked yet, so for now every course in the plan counts
+as planned and no requirement is `met`.
+
+Response `200`, a `PlanProgressResponse`:
+
+```json
+{
+  "planId": 7,
+  "programCode": "CMPT_MAJOR",
+  "requirements": [
+    {
+      "requirementId": 2,
+      "name": "Writing",
+      "status": "planned",
+      "minCourses": 1,
+      "minCredits": null,
+      "completedCount": 0,
+      "plannedCount": 1,
+      "coursesRemaining": 0,
+      "completedCredits": 0,
+      "plannedCredits": 3,
+      "creditsRemaining": 0,
+      "usesPermissionCourse": false,
+      "countedCourses": [
+        { "id": 31, "courseCode": "CMPT 376W", "title": "Technical Writing and Group Dynamics", "credits": 3 }
+      ]
+    }
+  ]
+}
+```
+
+`completedCount` and `plannedCount` count groups, not courses. `plannedCount` and
+`plannedCredits` are what the plan adds on top of the completed ones.
+`usesPermissionCourse` is `true` when a counted course needs the School's
+permission.
 
 ## Errors
 

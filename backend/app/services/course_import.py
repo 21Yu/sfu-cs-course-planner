@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 class ImportStats:
     created: int = 0
     updated: int = 0
+    unchanged: int = 0
     prerequisites: int = 0
 
 def normalize_dept(raw: str) -> str:
@@ -55,7 +56,7 @@ def prerequisite_groups(tree) -> list[list[str]]:
         return [group]
     return []
 
-def upsert_course(db: Session, data: CourseData) -> tuple[CourseRow, bool]:
+def upsert_course(db: Session, data: CourseData) -> tuple[CourseRow, bool, bool]:
     dept = normalize_dept(data.dept)
     number = normalize_number(data.number)
     is_created = False
@@ -67,15 +68,24 @@ def upsert_course(db: Session, data: CourseData) -> tuple[CourseRow, bool]:
         db.add(row)
         is_created = True
 
-    row.course_code = make_course_code(dept, number)
-    row.title = normalize_title(data.title)
-    row.credits = parse_credits(data.units)
-    row.description = empty_to_none(data.description)
-    row.prerequisites_text = empty_to_none(data.prerequisites)
-    row.corequisites_text = empty_to_none(data.corequisites)
+    updates = {
+        "course_code": make_course_code(dept, number),
+        "title": normalize_title(data.title),
+        "credits": parse_credits(data.units),
+        "description": empty_to_none(data.description),
+        "prerequisites_text": empty_to_none(data.prerequisites),
+        "corequisites_text": empty_to_none(data.corequisites)
+    }
+
+    changed = False
+    for field, new_value in updates.items():
+        if getattr(row, field) != new_value:
+            setattr(row, field, new_value)
+            changed = True
+    
     row.last_synced_at = datetime.now(timezone.utc)
     db.flush()
-    return row, is_created
+    return row, is_created, changed
 
 def import_courses(db: Session, courses: list[CourseData]) -> ImportStats:
     stats = ImportStats()
@@ -84,12 +94,14 @@ def import_courses(db: Session, courses: list[CourseData]) -> ImportStats:
 
     try:
         for course in unique.values():
-            row, is_created = upsert_course(db, course)
+            row, is_created, changed = upsert_course(db, course)
             rows[row.course_code] = row
             if is_created:
-                stats.created +=1
+                stats.created += 1
+            elif changed:
+                stats.updated += 1
             else:
-                stats.updated +=1
+                stats.unchanged += 1
 
         for course in unique.values():
             row = rows[make_course_code(course.dept, course.number)]
